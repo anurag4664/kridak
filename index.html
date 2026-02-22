@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NexGen 3D Pro - User App</title>
+    <!-- Firebase Compat SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #090a0f;
+            --surface: #151823;
+            --primary: #00d2ff;
+            --primary-glow: rgba(0, 210, 255, 0.4);
+            --gold: #ffc837;
+            --gold-glow: rgba(255, 200, 55, 0.4);
+            --red-3d: radial-gradient(circle at 30% 30%, #ff4b4b, #8b0000);
+            --text: #ffffff;
+            --text-muted: #8892b0;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Montserrat', sans-serif; -webkit-tap-highlight-color: transparent; }
+
+        /* FIXED: Mobile Viewport Height Issue */
+        html, body { height: 100%; width: 100%; overflow: hidden; background: #000; }
+        
+        body { color: var(--text); display: flex; justify-content: center; align-items: center; }
+
+        /* FIXED: Dynamic height for Vercel/Mobile Hosting */
+        .app-container { 
+            width: 100%; 
+            max-width: 480px; 
+            height: 100%; 
+            height: 100dvh; /* Dynamic viewport height for perfect mobile fit */
+            background: var(--bg-dark); 
+            position: relative; 
+            overflow: hidden; 
+            box-shadow: 0 0 50px rgba(0,0,0,0.8); 
+        }
+
+        .bg-glow { position: absolute; width: 300px; height: 300px; background: var(--primary); filter: blur(150px); border-radius: 50%; opacity: 0.15; top: -50px; left: -50px; animation: breathe 6s infinite alternate; pointer-events: none; }
+        .bg-glow-2 { position: absolute; width: 250px; height: 250px; background: var(--gold); filter: blur(120px); border-radius: 50%; opacity: 0.1; bottom: 10%; right: -50px; animation: breathe 8s infinite alternate-reverse; pointer-events: none; }
+        @keyframes breathe { from { transform: scale(1); } to { transform: scale(1.3); } }
+
+        .input-box { width: 100%; padding: 16px; margin-bottom: 20px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 15px; color: white; font-size: 15px; outline: none; transition: all 0.3s ease; box-shadow: inset 0 2px 10px rgba(0,0,0,0.5); }
+        .input-box:focus { border-color: var(--primary); box-shadow: 0 0 15px var(--primary-glow), inset 0 2px 10px rgba(0,0,0,0.5); }
+        
+        .btn { width: 100%; padding: 16px; background: linear-gradient(135deg, #3a1c71, #d76d77, #ffaf7b); border: none; border-radius: 15px; color: white; font-size: 16px; font-weight: 700; text-transform: uppercase; cursor: pointer; transition: 0.3s; box-shadow: 0 10px 20px rgba(215, 109, 119, 0.3); letter-spacing: 1px; }
+        .btn:active { transform: scale(0.96); }
+        .btn:disabled { opacity: 0.7; cursor: not-allowed; }
+        .btn-blue { background: linear-gradient(135deg, #0052D4, #4364F7, #6FB1FC); box-shadow: 0 10px 20px rgba(67, 100, 247, 0.3); }
+        .btn-gold { background: linear-gradient(135deg, #f12711, #f5af19); box-shadow: 0 10px 20px rgba(245, 175, 25, 0.3); }
+
+        .auth-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; padding: 30px; display: flex; flex-direction: column; justify-content: center; z-index: 50; background: var(--bg-dark); transition: 0.5s transform, 0.5s opacity; }
+        .auth-screen.hidden { transform: translateX(100%); opacity: 0; pointer-events: none; }
+        .auth-screen.hidden-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+        .auth-header { font-size: 32px; font-weight: 900; margin-bottom: 10px; background: -webkit-linear-gradient(#fff, #aaa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .switch-text { text-align: center; margin-top: 20px; font-size: 14px; color: var(--text-muted); cursor: pointer; }
+        .switch-text span { color: var(--primary); font-weight: 700; }
+
+        /* FIXED: Scrolling Area strictly inside available space above Nav Bar */
+        .page { display: none; height: calc(100% - 75px); overflow-y: auto; padding: 25px 20px 30px; animation: fadeIn 0.4s ease forwards; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        .balance-row { display: flex; gap: 15px; margin-bottom: 30px; }
+        .bal-card { flex: 1; background: var(--surface); padding: 20px 15px; border-radius: 20px; text-align: center; border: 1px solid rgba(255,255,255,0.05); position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .bal-card::before { content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%; background: linear-gradient(to right, transparent, rgba(255,255,255,0.1), transparent); transform: skewX(-20deg); animation: shine 3s infinite; }
+        @keyframes shine { 100% { left: 200%; } }
+        .bal-card h4 { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+        .bal-card h2 { font-size: 24px; font-weight: 900; }
+        .text-cyan { color: var(--primary); text-shadow: 0 0 10px var(--primary-glow); }
+        .text-gold { color: var(--gold); text-shadow: 0 0 10px var(--gold-glow); }
+
+        .game-board { background: rgba(21, 24, 35, 0.7); backdrop-filter: blur(10px); border-radius: 30px; padding: 40px 20px; text-align: center; border: 1px solid rgba(255,255,255,0.05); box-shadow: 0 20px 50px rgba(0,0,0,0.6); margin-bottom: 20px; perspective: 1000px; }
+        
+        .ball-container { height: 250px; position: relative; overflow: hidden; background: rgba(0,0,0,0.3); border-radius: 20px; border: 1px inset rgba(255,255,255,0.05); transform-style: preserve-3d; }
+        
+        .game-ball { width: 45px; height: 45px; border-radius: 50%; background: var(--red-3d); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) translateZ(50px); box-shadow: 0 10px 15px rgba(255,0,0,0.4), inset -5px -5px 10px rgba(0,0,0,0.6), inset 5px 5px 10px rgba(255,255,255,0.3); cursor: pointer; pointer-events: none; transition: top 0.25s linear, left 0.25s linear, transform 0.1s; }
+        
+        .game-ball:active { transform: translate(-50%, -50%) scale(0.8) translateZ(20px); box-shadow: 0 5px 10px rgba(255,0,0,0.5), inset -5px -5px 10px rgba(0,0,0,0.8); }
+        
+        .timer-text { font-size: 45px; font-weight: 900; color: #ff4b4b; text-shadow: 0 0 20px rgba(255, 75, 75, 0.6); margin: 20px 0; font-variant-numeric: tabular-nums; }
+
+        /* FIXED: Navigation completely anchored */
+        .bottom-nav { position: absolute; bottom: 0; left: 0; width: 100%; height: 75px; background: rgba(9, 10, 15, 0.95); backdrop-filter: blur(20px); display: flex; justify-content: space-around; align-items: center; border-top: 1px solid rgba(255,255,255,0.05); z-index: 100; border-radius: 30px 30px 0 0; }
+        
+        .nav-item { display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--text-muted); font-size: 11px; font-weight: 600; cursor: pointer; transition: 0.3s; padding: 10px; width: 60px; }
+        .nav-icon { font-size: 22px; transition: 0.3s; }
+        .nav-item.active { color: var(--primary); }
+        .nav-item.active .nav-icon { transform: translateY(-5px); text-shadow: 0 0 15px var(--primary); }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); z-index: 1000; display: flex; justify-content: center; align-items: center; opacity: 0; pointer-events: none; transition: 0.3s; }
+        .modal-overlay.show { opacity: 1; pointer-events: auto; }
+        .modal-content { background: var(--surface); width: 90%; max-width: 400px; padding: 25px; border-radius: 25px; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 20px 60px rgba(0,0,0,0.8); transform: scale(0.8); transition: 0.3s; max-height: 80vh; overflow-y: auto; }
+        .modal-overlay.show .modal-content { transform: scale(1); }
+        .modal-title { font-size: 20px; font-weight: 800; color: var(--primary); margin-bottom: 15px; text-align: center; }
+        .tc-text { font-size: 12px; color: #aaa; line-height: 1.6; text-align: justify; margin-bottom: 20px; background: rgba(0,0,0,0.4); padding: 15px; border-radius: 15px; }
+        .checkbox-label { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-bottom: 20px; cursor: pointer; }
+        .checkbox-label input { width: 18px; height: 18px; accent-color: var(--primary); }
+
+        .profile-img-box { width: 120px; height: 120px; margin: 0 auto 20px; position: relative; border-radius: 50%; padding: 4px; background: linear-gradient(135deg, var(--primary), var(--gold)); }
+        .profile-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #000; border: 3px solid #000; }
+        .edit-img-btn { position: absolute; bottom: 0; right: 0; background: var(--surface); color: white; width: 35px; height: 35px; border-radius: 50%; display: flex; justify-content: center; align-items: center; border: 2px solid #000; font-size: 16px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        
+        .history-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); padding: 15px; border-radius: 15px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .status-success { color: #00ff88; font-weight: bold; font-size: 13px; background: rgba(0,255,136,0.1); padding: 5px 10px; border-radius: 20px; }
+
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px); background: #fff; color: #000; padding: 12px 25px; border-radius: 30px; font-weight: 700; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); z-index: 9999; transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+        
+        ::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="bg-glow"></div>
+    <div class="bg-glow-2"></div>
+
+    <div id="toast" class="toast">Message here</div>
+
+    <!-- T&C Modal -->
+    <div id="tc-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-title">Terms & Conditions</div>
+            <div class="tc-text">
+                <b>Important Notice:</b> This application is strictly a simulation and is designed entirely for entertainment and demonstrative purposes only. You cannot deposit, wager, or win real money through this platform. The balances, earnings, and financial figures shown within this application hold absolutely no real-world monetary value. Any gameplay, transactions, or withdrawals are purely fictional mechanisms meant to showcase the application's features. We do not support, endorse, or facilitate any form of real-money gambling, betting, or financial investment. By proceeding to create an account or logging in, you explicitly acknowledge and agree that this is a simulated environment. You understand that no actual funds are involved, and you waive any claims to real financial compensation. Please play responsibly in this virtual space.
+            </div>
+            <label class="checkbox-label">
+                <input type="checkbox" id="tc-check">
+                <span>I have read and accept the terms to proceed.</span>
+            </label>
+            <button class="btn btn-blue" onclick="acceptTC()">I Agree & Continue</button>
+        </div>
+    </div>
+
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen" class="auth-screen">
+        <h1 class="auth-header">Welcome<br>Back!</h1>
+        <p style="color: var(--text-muted); margin-bottom: 30px;">Sign in to continue your journey.</p>
+        
+        <input type="email" id="log-email" class="input-box" placeholder="Email Address">
+        <input type="password" id="log-pass" class="input-box" placeholder="Password">
+        
+        <button class="btn btn-blue" onclick="loginUser(event)">Login</button>
+        
+        <div class="switch-text" onclick="toggleAuth('signup')">
+            Don't have an account? <span>Sign Up</span>
+        </div>
+    </div>
+
+    <!-- SIGNUP SCREEN -->
+    <div id="signup-screen" class="auth-screen hidden">
+        <h1 class="auth-header">Create<br>Account</h1>
+        <p style="color: var(--text-muted); margin-bottom: 30px;">Join the ultimate 3D experience.</p>
+        
+        <input type="text" id="reg-name" class="input-box" placeholder="Full Name">
+        <input type="email" id="reg-email" class="input-box" placeholder="Email Address">
+        <input type="password" id="reg-pass" class="input-box" placeholder="Create Password">
+        
+        <button class="btn btn-gold" onclick="signupUser(event)">Sign Up</button>
+        
+        <div class="switch-text" onclick="toggleAuth('login')">
+            Already have an account? <span>Login</span>
+        </div>
+    </div>
+
+    <!-- MAIN APP INTERFACE -->
+    <div id="main-app" style="display: none; height: 100%;">
+        
+        <!-- Home / Game Page -->
+        <div id="page-home" class="page active">
+            <div class="balance-row">
+                <div class="bal-card">
+                    <h4>Play Balance</h4>
+                    <h2 class="text-cyan" id="ui-main-bal">₹0</h2>
+                </div>
+                <div class="bal-card">
+                    <h4>Withdrawable</h4>
+                    <h2 class="text-gold" id="ui-earn-bal">₹0</h2>
+                </div>
+            </div>
+
+            <div class="game-board">
+                <div class="ball-container">
+                    <div class="game-ball" id="game-ball" onpointerdown="tapBall(event)"></div>
+                </div>
+                
+                <div class="timer-text" id="game-timer">30</div>
+                <input type="number" id="play-amount" class="input-box" style="text-align: center; font-size: 18px; font-weight: bold;" placeholder="Enter Bet Amount (₹0 allowed)">
+                <button class="btn btn-blue" id="btn-start" onclick="startGame()">Start Game</button>
+            </div>
+            <p style="text-align: center; font-size: 12px; color: var(--text-muted);">Hit the fast red ball before the timer ends to double your amount!</p>
+        </div>
+
+        <!-- Coupon Page -->
+        <div id="page-coupon" class="page">
+            <h2 style="margin-bottom: 5px;">Redeem Code</h2>
+            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 30px;">Enter a valid admin coupon to get play balance.</p>
+            
+            <div style="background: var(--surface); padding: 25px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.05); box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
+                <input type="text" id="coupon-input" class="input-box" placeholder="Enter Coupon Code" style="text-align: center; font-weight: bold; font-size: 18px; text-transform: uppercase;">
+                <button class="btn btn-gold" onclick="applyCoupon()">Claim Reward</button>
+            </div>
+        </div>
+
+        <!-- Withdraw Page -->
+        <div id="page-withdraw" class="page">
+            <h2 style="margin-bottom: 5px;">Withdraw Funds</h2>
+            <p style="color: #ff4b4b; font-size: 12px; font-weight: bold; margin-bottom: 25px;">Minimum Withdrawal Limit: ₹500</p>
+            
+            <div style="background: var(--surface); padding: 20px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.05); margin-bottom: 30px;">
+                <input type="text" id="w-name" class="input-box" placeholder="Account Holder Name">
+                <input type="text" id="w-upi" class="input-box" placeholder="UPI ID">
+                <input type="number" id="w-mobile" class="input-box" placeholder="Mobile Number">
+                <input type="number" id="w-amount" class="input-box" placeholder="Amount (Min ₹500)">
+                <button class="btn btn-blue" onclick="processWithdraw()">Withdraw Now</button>
+            </div>
+
+            <h3 style="font-size: 16px; margin-bottom: 15px; color: var(--text-muted);">Recent Transactions</h3>
+            <div id="withdraw-history"></div>
+        </div>
+
+        <!-- Profile Page -->
+        <div id="page-profile" class="page">
+            <div style="text-align: center; margin-bottom: 30px;">
+                <div class="profile-img-box">
+                    <img src="https://via.placeholder.com/150/151823/ffffff?text=User" id="prof-img" class="profile-img">
+                    <div class="edit-img-btn" onclick="document.getElementById('img-upload').click()">📷</div>
+                    <input type="file" id="img-upload" accept="image/*" style="display: none;" onchange="handleImageUpload(event)">
+                </div>
+                <h2 id="prof-name">Loading...</h2>
+                <p id="prof-email" style="color: var(--text-muted); font-size: 13px;">loading@email.com</p>
+            </div>
+
+            <div class="balance-row">
+                <div class="bal-card" style="width: 100%; flex: none;">
+                    <h4>Lifetime Earnings</h4>
+                    <h2 class="text-gold" id="prof-total">₹0</h2>
+                </div>
+            </div>
+
+            <button class="btn" style="background: rgba(255,255,255,0.05); color: white; margin-bottom: 15px; border: 1px solid rgba(255,255,255,0.1); box-shadow: none;" onclick="showTCModal()">View Terms & Conditions</button>
+            <button class="btn" style="background: #ff4b4b; box-shadow: 0 10px 20px rgba(255,75,75,0.3);" onclick="logoutUser()">Logout Account</button>
+        </div>
+
+        <!-- FIXED Bottom Navigation Menu -->
+        <div class="bottom-nav">
+            <div class="nav-item active" onclick="navTo('home', this)">
+                <span class="nav-icon">🏠</span><span>Home</span>
+            </div>
+            <div class="nav-item" onclick="navTo('coupon', this)">
+                <span class="nav-icon">🎟️</span><span>Coupon</span>
+            </div>
+            <div class="nav-item" onclick="navTo('withdraw', this)">
+                <span class="nav-icon">💸</span><span>Withdraw</span>
+            </div>
+            <div class="nav-item" onclick="navTo('profile', this)">
+                <span class="nav-icon">👤</span><span>Profile</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyBox5fRbQGEHnQvZFXIgtTOzb86_2Wvk_k",
+        authDomain: "mystore-4a17f.firebaseapp.com",
+        databaseURL: "https://mystore-4a17f-default-rtdb.firebaseio.com",
+        projectId: "mystore-4a17f",
+        storageBucket: "mystore-4a17f.firebasestorage.app",
+        messagingSenderId: "415320618428",
+        appId: "1:415320618428:web:319855551d660494c727b9"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    let currentUser = null;
+    let userData = { mainBalance: 0, earningBalance: 0, totalEarning: 0 };
+    let gameInterval;
+    let moveInterval; 
+    let gameActive = false;
+    let betAmt = 0;
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.innerText = msg;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    function toggleAuth(type) {
+        const loginScreen = document.getElementById('login-screen');
+        const signupScreen = document.getElementById('signup-screen');
+        if(type === 'signup') {
+            loginScreen.classList.add('hidden-left');
+            signupScreen.classList.remove('hidden');
+        } else {
+            signupScreen.classList.add('hidden');
+            loginScreen.classList.remove('hidden-left');
+        }
+    }
+
+    function navTo(pageId, el) {
+        // Reset scrolling to top when switching page
+        document.querySelectorAll('.page').forEach(p => {
+            p.classList.remove('active');
+            p.scrollTop = 0;
+        });
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.getElementById('page-' + pageId).classList.add('active');
+        el.classList.add('active');
+    }
+
+    function showTCModal() { document.getElementById('tc-modal').classList.add('show'); }
+    function acceptTC() {
+        if(!document.getElementById('tc-check').checked) return showToast("Please check the box to agree!");
+        localStorage.setItem('tc_accepted', 'true');
+        document.getElementById('tc-modal').classList.remove('show');
+    }
+
+    auth.onAuthStateChanged(user => {
+        if (user) {
+            currentUser = user;
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('signup-screen').style.display = 'none';
+            document.getElementById('main-app').style.display = 'block';
+            loadUserData();
+            loadProfilePic();
+        } else {
+            document.getElementById('main-app').style.display = 'none';
+            document.getElementById('login-screen').style.display = 'flex';
+            document.getElementById('signup-screen').style.display = 'flex';
+            if(!localStorage.getItem('tc_accepted')) showTCModal();
+        }
+    });
+
+    function signupUser(event) {
+        if(!localStorage.getItem('tc_accepted')) return showTCModal();
+        const name = document.getElementById('reg-name').value.trim();
+        const email = document.getElementById('reg-email').value.trim();
+        const pass = document.getElementById('reg-pass').value;
+        
+        if(!name || !email || !pass) return showToast("Please fill all fields!");
+
+        const btn = event.target;
+        btn.innerText = "Processing...";
+        btn.disabled = true;
+
+        auth.createUserWithEmailAndPassword(email, pass).then(cred => {
+            db.ref('users/' + cred.user.uid).set({
+                name: name, email: email, mainBalance: 0, earningBalance: 0, totalEarning: 0
+            });
+            db.ref('stats/totalUsers').transaction(current => (current || 0) + 1);
+            showToast("Account Created Successfully!");
+            btn.innerText = "Sign Up";
+            btn.disabled = false;
+        }).catch(err => {
+            showToast(err.message);
+            btn.innerText = "Sign Up";
+            btn.disabled = false;
+        });
+    }
+
+    function loginUser(event) {
+        if(!localStorage.getItem('tc_accepted')) return showTCModal();
+        const email = document.getElementById('log-email').value.trim();
+        const pass = document.getElementById('log-pass').value;
+        if(!email || !pass) return showToast("Enter email and password!");
+
+        const btn = event.target;
+        btn.innerText = "Authenticating...";
+        btn.disabled = true;
+
+        auth.signInWithEmailAndPassword(email, pass)
+            .then(() => {
+                showToast("Welcome Back!");
+                btn.innerText = "Login";
+                btn.disabled = false;
+            })
+            .catch(err => {
+                showToast(err.message);
+                btn.innerText = "Login";
+                btn.disabled = false;
+            });
+    }
+
+    function logoutUser() { auth.signOut(); }
+
+    function loadUserData() {
+        db.ref('users/' + currentUser.uid).on('value', snap => {
+            if(snap.exists()) {
+                userData = snap.val();
+                document.getElementById('ui-main-bal').innerText = "₹" + (userData.mainBalance || 0);
+                document.getElementById('ui-earn-bal').innerText = "₹" + (userData.earningBalance || 0);
+                document.getElementById('prof-name').innerText = userData.name;
+                document.getElementById('prof-email').innerText = userData.email;
+                document.getElementById('prof-total').innerText = "₹" + (userData.totalEarning || 0);
+                loadWithdrawHistory();
+            }
+        });
+    }
+
+    function startGame() {
+        if(gameActive) return;
+        let inputAmt = document.getElementById('play-amount').value;
+        if(inputAmt === "") return showToast("Enter an amount to play!");
+        betAmt = Number(inputAmt);
+
+        if(betAmt < 0) return showToast("Amount cannot be negative!");
+        if(betAmt > userData.mainBalance) return showToast("Insufficient Play Balance!");
+
+        if(betAmt > 0) {
+            db.ref('users/' + currentUser.uid).update({ mainBalance: userData.mainBalance - betAmt });
+        }
+
+        gameActive = true;
+        document.getElementById('btn-start').innerText = "Game Running...";
+        document.getElementById('btn-start').disabled = true;
+        document.getElementById('play-amount').disabled = true;
+        
+        const ball = document.getElementById('game-ball');
+        ball.style.pointerEvents = 'auto'; 
+        
+        moveInterval = setInterval(() => {
+            const randomX = Math.floor(Math.random() * 80) + 10;
+            const randomY = Math.floor(Math.random() * 80) + 10;
+            ball.style.left = randomX + '%';
+            ball.style.top = randomY + '%';
+        }, 300); 
+
+        let time = 30;
+        document.getElementById('game-timer').innerText = time;
+
+        gameInterval = setInterval(() => {
+            time--;
+            document.getElementById('game-timer').innerText = time;
+            if(time <= 0) endGame(false);
+        }, 1000);
+    }
+
+    function tapBall(e) {
+        e.preventDefault(); 
+        if(!gameActive) return;
+        endGame(true);
+    }
+
+    function endGame(isWin) {
+        clearInterval(gameInterval);
+        clearInterval(moveInterval); 
+        gameActive = false;
+        
+        const ball = document.getElementById('game-ball');
+        ball.style.pointerEvents = 'none';
+        
+        ball.style.top = '50%';
+        ball.style.left = '50%';
+        
+        document.getElementById('btn-start').innerText = "Start Game";
+        document.getElementById('btn-start').disabled = false;
+        document.getElementById('play-amount').disabled = false;
+        document.getElementById('game-timer').innerText = "30";
+
+        if(isWin) {
+            if(betAmt > 0) {
+                let winAmt = betAmt * 2;
+                db.ref('users/' + currentUser.uid).update({
+                    earningBalance: (userData.earningBalance || 0) + winAmt,
+                    totalEarning: (userData.totalEarning || 0) + winAmt
+                });
+                showToast(`🎉 WOW! Target Hit! You won ₹${winAmt}!`);
+            } else {
+                showToast("Target Hit! But bet was ₹0, so no earnings.");
+            }
+        } else {
+            showToast("Time Over! You missed the target.");
+        }
+    }
+
+    function applyCoupon() {
+        const code = document.getElementById('coupon-input').value.trim().toUpperCase();
+        if(!code) return showToast("Enter coupon code!");
+
+        // FIXED: Check if user has already used this specific coupon
+        db.ref('users/' + currentUser.uid + '/usedCoupons/' + code).once('value', usedSnap => {
+            if(usedSnap.exists()) {
+                return showToast("Aap yah coupon pehle hi apni ID mein use kar chuke hain!");
+            }
+
+            db.ref('coupons/' + code).once('value', snap => {
+                if(snap.exists() && snap.val().active) {
+                    let amt = Number(snap.val().amount);
+                    
+                    db.ref('users/' + currentUser.uid).update({ 
+                        mainBalance: (userData.mainBalance || 0) + amt 
+                    });
+                    
+                    db.ref('users/' + currentUser.uid + '/usedCoupons/' + code).set(true);
+
+                    showToast(`🎉 ₹${amt} added to Play Balance!`);
+                    document.getElementById('coupon-input').value = "";
+                } else {
+                    showToast("Invalid or Expired Admin Coupon!");
+                }
+            });
+        });
+    }
+
+    function processWithdraw() {
+        const amt = Number(document.getElementById('w-amount').value);
+        const name = document.getElementById('w-name').value.trim();
+        const upi = document.getElementById('w-upi').value.trim();
+        
+        if(!name || !upi) return showToast("Fill all bank details!");
+        if(amt < 500) return showToast("Minimum withdrawal is ₹500");
+        if(amt > userData.earningBalance) return showToast("Insufficient Earning Balance!");
+
+        db.ref('users/' + currentUser.uid).update({ earningBalance: userData.earningBalance - amt });
+        db.ref('users/' + currentUser.uid + '/withdrawals').push({
+            amount: amt, status: "Success"
+        });
+
+        showToast("Withdrawal Successful! Amount Sent.");
+        document.getElementById('w-amount').value = '';
+    }
+
+    function loadWithdrawHistory() {
+        db.ref('users/' + currentUser.uid + '/withdrawals').on('value', snap => {
+            let html = "";
+            if(snap.exists()) {
+                let data = snap.val();
+                Object.values(data).reverse().forEach(w => {
+                    html += `
+                    <div class="history-card">
+                        <span style="font-size: 18px; font-weight: bold; color: white;">₹${w.amount}</span>
+                        <span class="status-success">✓ ${w.status}</span>
+                    </div>`;
+                });
+            } else {
+                html = "<p style='color: #8892b0; font-size: 12px; text-align: center;'>No transactions yet.</p>";
+            }
+            document.getElementById('withdraw-history').innerHTML = html;
+        });
+    }
+
+    function handleImageUpload(e) {
+        const file = e.target.files[0];
+        if(file) {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const b64 = ev.target.result;
+                localStorage.setItem('local_prof_pic', b64);
+                document.getElementById('prof-img').src = b64;
+                showToast("Profile Picture Updated!");
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+    
+    function loadProfilePic() {
+        const saved = localStorage.getItem('local_prof_pic');
+        if(saved) document.getElementById('prof-img').src = saved;
+    }
+</script>
+</body>
+</html>
